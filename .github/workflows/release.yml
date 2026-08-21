@@ -1,0 +1,72 @@
+name: Release
+
+# Trigger on any tag starting with 'v' (e.g. v1.0.0, v1.2.3-beta.1)
+on:
+  push:
+    tags:
+      - 'v*'
+
+# Required so the job can create Releases and upload assets
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      # Keep building the others even if one platform fails,
+      # so users get whatever installers we managed to produce
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            build_cmd: build:mac
+            artifact_glob: 'dist/*.dmg'
+          - os: windows-latest
+            build_cmd: build:win
+            artifact_glob: 'dist/*.exe'
+          - os: ubuntu-latest
+            build_cmd: build:linux
+            artifact_glob: 'dist/*.AppImage'
+
+    runs-on: ${{ matrix.os }}
+    name: Build (${{ matrix.os }})
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate macOS .icns from iconset (macOS runners only)
+        if: matrix.os == 'macos-latest'
+        run: |
+          if [ -d assets/icon.iconset ] && [ ! -f assets/icon.icns ]; then
+            iconutil -c icns assets/icon.iconset -o assets/icon.icns
+          fi
+
+      - name: Build installer
+        run: npm run ${{ matrix.build_cmd }}
+        env:
+          # electron-builder respects this; set to 'false' to skip publishing
+          # from the CLI (we upload via a separate step below for full control)
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload installer to release
+        uses: softprops/action-gh-release@v2
+        with:
+          # The tag that triggered this workflow becomes the release name
+          files: ${{ matrix.artifact_glob }}
+          # Draft mode: uncomment the next line if you want to review before
+          # the release goes live to the public
+          # draft: true
+          # Auto-generate release notes from PRs merged since the last tag
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

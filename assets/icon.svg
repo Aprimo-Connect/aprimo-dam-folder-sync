@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Rounded background -->
+  <rect width="512" height="512" rx="112" fill="#1e2336"/>
+
+  <!-- Subtle glow behind arrow -->
+  <circle cx="256" cy="256" r="170" fill="#4f7cff" opacity="0.06"/>
+
+  <!-- Folder (left) -->
+  <path d="M 76 190
+           L 76 372
+           Q 76 392 96 392
+           L 232 392
+           L 232 190
+           Q 232 170 212 170
+           L 148 170
+           L 132 152
+           Q 132 136 116 136
+           L 96 136
+           Q 76 136 76 156 Z"
+        fill="#4f7cff" opacity="0.9"/>
+
+  <!-- Folder tab highlight -->
+  <path d="M 76 190
+           L 232 190
+           L 232 210
+           L 76 210 Z"
+        fill="#6a92ff" opacity="0.5"/>
+
+  <!-- Arrow (middle) -->
+  <path d="M 270 256
+           L 372 256
+           M 340 220
+           L 372 256
+           L 340 292"
+        stroke="#8fb5ff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+
+  <!-- Cloud (right) -->
+  <path d="M 400 268
+           Q 435 268 435 300
+           Q 460 300 460 322
+           Q 460 348 435 348
+           L 380 348
+           Q 348 348 348 316
+           Q 348 284 380 284
+           Q 380 262 400 268 Z"
+        fill="#4f7cff"/>
+</svg>

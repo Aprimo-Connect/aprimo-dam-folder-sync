@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';" />
+  <title>Aprimo DAM Folder Sync</title>
+  <style>
+    /* ── Design tokens ───────────────────────────────────────────── */
+    :root {
+      --bg:           #0f1117;
+      --surface:      #181c27;
+      --surface-2:    #1e2336;
+      --border:       #2a3050;
+      --border-light: #353d60;
+      --accent:       #4f7cff;
+      --accent-dim:   #3d62cc;
+      --success:      #22c55e;
+      --warning:      #f59e0b;
+      --error:        #ef4444;
+      --text:         #e2e8f0;
+      --text-muted:   #8892a4;
+      --text-dim:     #5a6478;
+      --radius:       8px;
+      --radius-sm:    5px;
+      --font:         -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      --mono:         'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+    }
+
+    /* ── Reset ───────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { height: 100%; }
+    body {
+      height: 100%; background: var(--bg); color: var(--text);
+      font-family: var(--font); font-size: 13px; line-height: 1.5;
+      -webkit-font-smoothing: antialiased; user-select: none;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+
+    /* ── Layout ──────────────────────────────────────────────────── */
+    .titlebar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 16px 10px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      -webkit-app-region: drag;
+      flex: 0 0 auto;
+    }
+    .titlebar-left { display: flex; align-items: center; gap: 10px; }
+    .app-logo { width: 26px; height: 26px; }
+    .app-name { font-size: 13px; font-weight: 600; letter-spacing: -0.2px; }
+    .app-name span { color: var(--accent); }
+    .sync-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 9px; border-radius: 20px; font-size: 11px; font-weight: 500;
+      background: var(--surface-2); border: 1px solid var(--border);
+    }
+    .sync-badge.active { background: rgba(34,197,94,.12); border-color: rgba(34,197,94,.3); color: var(--success); }
+    .sync-badge.stopped { color: var(--text-muted); }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .dot.pulse { animation: pulse 1.4s ease-in-out infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: .3 } }
+
+    /* Critical scrollable area: flex:1 + min-height:0 allows the div
+       to shrink below its content size and scroll instead of overflow */
+    .content {
+      flex: 1 1 0;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .content::-webkit-scrollbar { width: 7px; }
+    .content::-webkit-scrollbar-track { background: var(--bg); }
+    .content::-webkit-scrollbar-thumb { background: #353d60; border-radius: 4px; }
+    .content::-webkit-scrollbar-thumb:hover { background: #4a5580; }
+
+    /* ── Cards ───────────────────────────────────────────────────── */
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius);
+      flex-shrink: 0;
+      /* overflow:hidden removed — it was clipping card body content */
+    }
+    .card-header {
+      padding: 10px 14px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .card-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.6px; color: var(--text-muted); }
+    .card-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+
+    /* ── Form controls ───────────────────────────────────────────── */
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    label { font-size: 12px; font-weight: 500; color: var(--text-muted); }
+    label .required { color: var(--error); margin-left: 2px; }
+    label .hint { font-weight: 400; color: var(--text-dim); margin-left: 4px; }
+
+    input[type="text"], input[type="password"], select {
+      background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--text); border-radius: var(--radius-sm);
+      padding: 7px 10px; font-size: 13px; font-family: var(--font);
+      width: 100%; outline: none; transition: border-color .15s;
+    }
+    input[type="text"]:focus, input[type="password"]:focus, select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(79,124,255,.15);
+    }
+    input.error { border-color: var(--error); }
+    input[readonly] { color: var(--text-muted); cursor: default; }
+    select option { background: var(--surface-2); }
+
+    .input-with-btn { display: flex; gap: 6px; }
+    .input-with-btn input { flex: 1; }
+
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 2px 0;
+    }
+    .toggle-label { display: flex; flex-direction: column; gap: 2px; }
+    .toggle-label-text { font-size: 13px; font-weight: 500; }
+    .toggle-label-desc { font-size: 11px; color: var(--text-muted); }
+
+    /* Toggle switch */
+    .toggle { position: relative; width: 36px; height: 20px; flex-shrink: 0; }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-track {
+      position: absolute; inset: 0; background: var(--border);
+      border-radius: 20px; cursor: pointer; transition: background .2s;
+    }
+    .toggle-track::after {
+      content: ''; position: absolute; left: 3px; top: 3px;
+      width: 14px; height: 14px; border-radius: 50%;
+      background: white; transition: transform .2s;
+    }
+    .toggle input:checked + .toggle-track { background: var(--accent); }
+    .toggle input:checked + .toggle-track::after { transform: translateX(16px); }
+
+    /* ── Buttons ─────────────────────────────────────────────────── */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 7px 14px; border-radius: var(--radius-sm);
+      font-size: 12px; font-weight: 500; font-family: var(--font);
+      cursor: pointer; border: none; transition: all .15s; white-space: nowrap;
+    }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: white; }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-dim); }
+    .btn-secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover:not(:disabled) { border-color: var(--border-light); background: var(--border); }
+    .btn-success { background: rgba(34,197,94,.15); color: var(--success); border: 1px solid rgba(34,197,94,.25); }
+    .btn-success:hover:not(:disabled) { background: rgba(34,197,94,.25); }
+    .btn-danger { background: rgba(239,68,68,.15); color: var(--error); border: 1px solid rgba(239,68,68,.25); }
+    .btn-danger:hover:not(:disabled) { background: rgba(239,68,68,.25); }
+    .btn-sm { padding: 5px 10px; font-size: 11px; }
+    .btn-full { width: 100%; }
+
+    /* ── Status / toast ──────────────────────────────────────────── */
+    #toast {
+      position: fixed; bottom: 80px; left: 20px; right: 20px;
+      transform: translateY(20px);
+      background: var(--surface-2); border: 1px solid var(--border);
+      padding: 10px 16px; border-radius: var(--radius);
+      font-size: 12px; font-weight: 500; line-height: 1.5;
+      opacity: 0; pointer-events: none;
+      transition: all .25s; z-index: 100;
+      white-space: normal; word-break: break-word;
+      text-align: left;
+    }
+    #toast.show { opacity: 1; transform: translateY(0); }
+    #toast.success { border-color: rgba(34,197,94,.4); color: var(--success); }
+    #toast.error { border-color: rgba(239,68,68,.4); color: var(--error); }
+    #toast.info { border-color: rgba(79,124,255,.4); color: var(--accent); }
+
+    .inline-error { font-size: 11px; color: var(--error); margin-top: 2px; }
+
+    /* ── Footer ──────────────────────────────────────────────────── */
+    .footer {
+      padding: 12px 20px; border-top: 1px solid var(--border);
+      background: var(--surface); display: flex; gap: 8px; align-items: center;
+      flex-shrink: 0;
+    }
+    .footer-actions { display: flex; gap: 8px; flex: 1; }
+    .footer-right { display: flex; gap: 8px; }
+
+    /* ── Conditional sections ────────────────────────────────────── */
+    .conditional { transition: opacity .2s; }
+    .conditional.hidden { display: none; }
+
+    /* ── Classification picker ───────────────────────────────────── */
+    .classification-loading { font-size: 12px; color: var(--text-muted); padding: 4px 0; }
+
+    /* Source picker */
+    .source-picker {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 8px;
+    }
+    .source-option { position: relative; cursor: pointer; }
+    .source-option input[type="radio"] {
+      position: absolute; opacity: 0; pointer-events: none;
+    }
+    .source-card {
+      background: var(--surface-2);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 8px;
+      text-align: center;
+      transition: all .15s;
+    }
+    .source-option:hover .source-card { border-color: #4a5580; }
+    .source-option input:checked + .source-card {
+      border-color: var(--accent);
+      background: rgba(79,124,255,.08);
+    }
+    .source-icon {
+      width: 32px; height: 32px; margin: 0 auto 6px;
+    }
+    .source-icon svg { width: 100%; height: 100%; }
+    .source-name { font-size: 12px; font-weight: 600; color: var(--text); }
+    .source-hint { font-size: 10px; color: var(--text-dim); margin-top: 2px; }
+    .source-tip {
+      font-size: 11px; color: var(--accent);
+      background: rgba(79,124,255,.08);
+      border-left: 2px solid var(--accent);
+      padding: 6px 10px;
+      margin-top: 8px;
+      border-radius: 4px;
+      line-height: 1.5;
+    }
+
+    /* Classification search */
+    .class-search-wrap { position: relative; }
+    .class-dropdown {
+      position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 200;
+      background: var(--surface-2); border: 1px solid var(--border-light);
+      border-radius: var(--radius-sm); overflow: hidden;
+      max-height: 200px; overflow-y: auto;
+    }
+    .class-dropdown::-webkit-scrollbar { width: 5px; }
+    .class-dropdown::-webkit-scrollbar-thumb { background: var(--border-light); }
+    .class-option {
+      padding: 8px 12px; font-size: 12px; cursor: pointer;
+      border-bottom: 1px solid var(--border);
+    }
+    .class-option:last-child { border-bottom: none; }
+    .class-option:hover, .class-option.focused { background: var(--border); }
+    .class-option.selected { color: var(--accent); }
+    .class-none { padding: 10px 12px; font-size: 12px; color: var(--text-dim); text-align: center; }
+    .class-selected-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: rgba(79,124,255,.12); border: 1px solid rgba(79,124,255,.3);
+      border-radius: 20px; padding: 3px 10px; font-size: 12px; color: var(--accent);
+      margin-top: 4px;
+    }
+    .class-selected-pill button {
+      background: none; border: none; color: var(--accent); cursor: pointer;
+      font-size: 14px; line-height: 1; padding: 0 0 0 2px;
+    }
+
+    /* ── Recent activity mini-log ────────────────────────────────── */
+    #mini-log { display: flex; flex-direction: column; gap: 4px; max-height: 90px; overflow-y: auto; }
+    #mini-log::-webkit-scrollbar { width: 4px; }
+    #mini-log::-webkit-scrollbar-thumb { background: var(--border); }
+    .log-entry {
+      font-size: 11px; font-family: var(--mono); padding: 4px 8px;
+      border-radius: 4px; display: flex; gap: 8px; align-items: flex-start;
+    }
+    .log-entry.info    { color: var(--text-muted); background: transparent; }
+    .log-entry.success { color: var(--success); background: rgba(34,197,94,.06); }
+    .log-entry.error   { color: var(--error); background: rgba(239,68,68,.06); }
+    .log-entry.warn    { color: var(--warning); background: rgba(245,158,11,.06); }
+    .log-entry.uploading { color: var(--accent); background: rgba(79,124,255,.06); }
+    .log-entry.queued  { color: var(--text-dim); }
+    .log-time { color: var(--text-dim); flex-shrink: 0; }
+    .log-msg { word-break: break-all; }
+    .empty-log { font-size: 12px; color: var(--text-dim); text-align: center; padding: 16px; }
+  </style>
+</head>
+<body>
+
+  <!-- Title bar -->
+  <div class="titlebar">
+    <div class="titlebar-left">
+      <svg class="app-logo" viewBox="0 0 28 28" fill="none">
+        <rect width="28" height="28" rx="7" fill="#1e2336"/>
+        <!-- Folder -->
+        <path d="M4 10 L4 20 Q4 21 5 21 L13 21 L13 10 Q13 9 12 9 L8 9 L7 8 Q7 7 6 7 L5 7 Q4 7 4 8 Z" fill="#4f7cff" opacity=".85"/>
+        <!-- Arrow -->
+        <path d="M15 14 L20 14 M18 12 L20 14 L18 16" stroke="#8fb5ff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        <!-- Cloud -->
+        <path d="M22 15 Q24 15 24 17 Q25 17 25 18 Q25 19 24 19 L21 19 Q19 19 19 17 Q19 15 21 15 Q21 14 22 15 Z" fill="#4f7cff"/>
+      </svg>
+      <span class="app-name">Aprimo DAM <span>Folder Sync</span></span>
+    </div>
+    <div id="sync-badge" class="sync-badge stopped">
+      <span class="dot" id="sync-dot"></span>
+      <span id="sync-label">Stopped</span>
+    </div>
+  </div>
+
+  <!-- Scrollable content -->
+  <div class="content">
+
+    <!-- Source picker -->
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Source</span>
+      </div>
+      <div class="card-body">
+        <div class="field">
+          <label>Where do the files come from?</label>
+          <div class="source-picker">
+            <label class="source-option">
+              <input type="radio" name="source" value="dropbox"/>
+              <div class="source-card">
+                <div class="source-icon">
+                  <svg viewBox="0 0 24 24" fill="#4f7cff"><path d="M6 2 L12 6 L6 10 L0 6 Z M18 2 L24 6 L18 10 L12 6 Z M6 12 L12 16 L6 20 L0 16 Z M18 12 L24 16 L18 20 L12 16 Z M6 20 L12 24 L18 20 L12 16 Z"/></svg>
+                </div>
+                <div class="source-name">Dropbox</div>
+                <div class="source-hint">~/Dropbox/…</div>
+              </div>
+            </label>
+            <label class="source-option">
+              <input type="radio" name="source" value="box"/>
+              <div class="source-card">
+                <div class="source-icon">
+                  <svg viewBox="0 0 24 24" fill="#0061D5"><path d="M12 6 A6 6 0 1 0 12 18 A3 3 0 1 1 12 6 Z M12 6 A3 3 0 1 1 12 18"/><circle cx="17" cy="15" r="2.5"/></svg>
+                </div>
+                <div class="source-name">Box</div>
+                <div class="source-hint">~/Box/…</div>
+              </div>
+            </label>
+            <label class="source-option">
+              <input type="radio" name="source" value="googledrive"/>
+              <div class="source-card">
+                <div class="source-icon">
+                  <svg viewBox="0 0 24 24"><path fill="#0F9D58" d="M8 4 L4 12 L8 20 L16 20 L12 12 Z"/><path fill="#F4B400" d="M8 4 L16 4 L20 12 L12 12 Z"/><path fill="#4285F4" d="M12 12 L20 12 L16 20 L8 20 Z"/></svg>
+                </div>
+                <div class="source-name">Google Drive</div>
+                <div class="source-hint">G:\ or ~/Google Drive/…</div>
+              </div>
+            </label>
+            <label class="source-option">
+              <input type="radio" name="source" value="sharepoint"/>
+              <div class="source-card">
+                <div class="source-icon">
+                  <svg viewBox="0 0 24 24"><circle cx="8" cy="12" r="5" fill="#036C70"/><circle cx="15" cy="12" r="4" fill="#1A9BA1"/><circle cx="18.5" cy="15.5" r="2.5" fill="#37C6D0"/></svg>
+                </div>
+                <div class="source-name">SharePoint</div>
+                <div class="source-hint">OneDrive-synced library</div>
+              </div>
+            </label>
+          </div>
+          <div id="source-tip" class="source-tip hidden"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Aprimo connection -->
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Aprimo Connection</span>
+        <span id="aprimo-status-badge" class="sync-badge stopped" style="font-size:10px;">
+          <span class="dot"></span>
+          <span id="aprimo-status-label">Not signed in</span>
+        </span>
+      </div>
+      <div class="card-body">
+        <div class="field">
+          <label>Tenant name <span class="required">*</span> <span class="hint">e.g. "mycompany" from mycompany.dam.aprimo.com</span></label>
+          <input type="text" id="aprimoTenant" placeholder="mycompany" autocomplete="off" spellcheck="false"/>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label>Aprimo OAuth Client ID <span class="required">*</span> <span class="hint">— from your admin</span></label>
+            <input type="text" id="clientId" placeholder="Paste Client ID from your admin" autocomplete="off" spellcheck="false"/>
+          </div>
+          <div class="field">
+            <label>Aprimo OAuth Client Secret <span class="required">*</span> <span class="hint">— from your admin</span></label>
+            <input type="password" id="clientSecret" placeholder="Paste Client Secret from your admin" autocomplete="off"/>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" id="btn-aprimo-signin">Sign in with Aprimo</button>
+          <button class="btn btn-secondary btn-sm hidden" id="btn-aprimo-signout">Sign Out</button>
+          <button class="btn btn-secondary btn-sm" id="btn-test">Test Connection</button>
+          <button class="btn btn-secondary btn-sm" id="btn-open-aprimo">Open Aprimo ↗</button>
+        </div>
+        <div id="aprimo-user-label" style="font-size:11px;color:var(--text-muted);"></div>
+        <div style="font-size:11px;color:var(--text-muted);line-height:1.5;border-top:1px solid var(--border);padding-top:8px;">
+          <b>First-time setup for your Aprimo admin:</b> in Aprimo, go to <b>Administration → Integration → Registration</b> and create a new registration with OAuth Flow Type <b>Authorization Code (PKCE)</b>. Add <code style="background:var(--surface-2);padding:1px 4px;border-radius:3px;">https://&lt;tenant&gt;.aprimo.com/callback</code> to the allowed redirect URIs. Share the resulting Client ID <i>and</i> Client Secret with your team.
+        </div>
+      </div>
+    </div>
+
+    <!-- Folder settings -->
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Watch Folder</span>
+      </div>
+      <div class="card-body">
+        <div class="field">
+          <label>Local folder to watch <span class="required">*</span> <span class="hint">New files here are uploaded automatically</span></label>
+          <div class="input-with-btn">
+            <input type="text" id="watchFolder" placeholder="Select a folder…" readonly/>
+            <button class="btn btn-secondary btn-sm" id="btn-browse">Browse…</button>
+          </div>
+        </div>
+        <div class="toggle-row">
+          <div class="toggle-label">
+            <span class="toggle-label-text">Create DAM collections from subfolders</span>
+            <span class="toggle-label-desc">Files in subfolders are grouped into a collection named <code style="background:var(--surface-2);padding:1px 4px;border-radius:3px;font-size:10px;">Source-Folder-Subfolder</code> (e.g. Dropbox-Images-Nature)</span>
+          </div>
+          <label class="toggle">
+            <input type="checkbox" id="createCollections" checked/>
+            <span class="toggle-track"></span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- Classification -->
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Classification <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--error);font-size:11px;margin-left:4px;">(required)</span></span>
+      </div>
+      <div class="card-body">
+        <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">Aprimo requires every record to have a classification. Search below to select one.</div>
+        <input type="hidden" id="useClassification" checked/>
+        <div id="classification-section">
+          <div class="field">
+            <label>Search & select a classification <span class="required" style="color:var(--error);">*</span></label>
+            <div class="class-search-wrap" id="class-search-wrap">
+              <input type="text" id="classSearchInput" placeholder="Type name and press Enter (partner*, *enable*, or * for all)" autocomplete="off" spellcheck="false"/>
+              <div class="class-dropdown hidden" id="classDropdown"></div>
+            </div>
+            <div id="classSelectedPill" class="hidden"></div>
+            <span id="classSearchHint" style="font-size:11px;color:var(--text-dim);">Type a name or * for all, then press Enter</span>
+            <input type="hidden" id="classificationId" value=""/>
+            <input type="hidden" id="classificationName" value=""/>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sync behavior -->
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Sync Behavior</span>
+      </div>
+      <div class="card-body">
+        <div class="toggle-row">
+          <div class="toggle-label">
+            <span class="toggle-label-text">Start sync automatically on launch</span>
+            <span class="toggle-label-desc">Sync will begin when the app opens, without clicking Start</span>
+          </div>
+          <label class="toggle">
+            <input type="checkbox" id="autoStart"/>
+            <span class="toggle-track"></span>
+          </label>
+        </div>
+        <div style="border-top:1px solid var(--border);padding-top:10px;margin-top:4px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+            <div style="font-size:11px;color:var(--text-muted);line-height:1.4;">
+              The app remembers which files it already uploaded so re-scanning a folder never creates duplicates. Clear this history if you want to force a full re-upload.
+            </div>
+            <button class="btn btn-secondary btn-sm" id="btn-reset-history" style="flex-shrink:0;">Clear Upload History</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Recent activity -->
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Recent Activity</span>
+        <button class="btn btn-secondary btn-sm" id="btn-view-log">Full log ↗</button>
+      </div>
+      <div class="card-body" style="padding:8px 12px;">
+        <div id="mini-log">
+          <div class="empty-log">No activity yet. Start sync to begin watching your folder.</div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /content -->
+
+  <!-- Footer actions -->
+  <div class="footer">
+    <div class="footer-actions">
+      <button class="btn btn-success" id="btn-start" style="min-width:110px;">▶ Start Sync</button>
+      <button class="btn btn-danger hidden" id="btn-stop" style="min-width:110px;">■ Stop Sync</button>
+    </div>
+    <div class="footer-right">
+      <button class="btn btn-secondary" id="btn-save">Save Settings</button>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+<script>
+// ─── State ────────────────────────────────────────────────────────────────────
+let syncActive = false;
+let miniLogEntries = [];
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+async function init() {
+  const [cfg, status] = await Promise.all([
+    window.api.getConfig(),
+    window.api.getSyncStatus()
+  ]);
+
+  populateForm(cfg);
+  setSyncState(status.active);
+
+  // Seed mini-log with recent history
+  const log = await window.api.getLog();
+  miniLogEntries = log.slice(-12);
+  renderMiniLog();
+
+  // Live events from main process
+  window.api.onSyncStatus(data => setSyncState(data.active));
+  window.api.onLogEntry(entry => {
+    miniLogEntries.push(entry);
+    if (miniLogEntries.length > 12) miniLogEntries.shift();
+    renderMiniLog();
+  });
+  window.api.onConfigError(msg => showToast(msg, 'error'));
+}
+
+// ─── Form helpers ─────────────────────────────────────────────────────────────
+function populateForm(cfg) {
+  val('aprimoTenant', cfg.aprimoTenant || '');
+  val('clientId', cfg.clientId || '');
+  val('clientSecret', cfg.clientSecretMasked || '');
+  updateAprimoSignInUI(!!cfg.signedIn, cfg.userName || '', cfg.userEmail || '');
+  val('watchFolder', cfg.watchFolder || '');
+  check('createCollections', cfg.createCollections !== false);
+  check('autoStart', !!cfg.autoStart);
+
+  // Source picker
+  const source = cfg.source || 'other';
+  const radio = document.querySelector(`input[name="source"][value="${source}"]`);
+  if (radio) radio.checked = true;
+  updateSourceTip(source);
+
+  if (cfg.classificationId) {
+    setClassification(cfg.classificationId, cfg.classificationName || cfg.classificationId);
+  }
+}
+
+function collectForm() {
+  const source = (document.querySelector('input[name="source"]:checked')?.value) || 'other';
+  return {
+    source,
+    aprimoTenant: g('aprimoTenant').trim(),
+    clientId: g('clientId').trim(),
+    clientSecret: g('clientSecret').trim(),
+    watchFolder: g('watchFolder').trim(),
+    createCollections: document.getElementById('createCollections').checked,
+    classificationId: g('classificationId'),
+    classificationName: g('classificationName'),
+    autoStart: document.getElementById('autoStart').checked,
+  };
+}
+
+function g(id) { return document.getElementById(id)?.value || ''; }
+function val(id, v) { const el = document.getElementById(id); if (el) el.value = v; }
+function check(id, v) { const el = document.getElementById(id); if (el) el.checked = v; }
+function selVal(id, v) { const el = document.getElementById(id); if (el) el.value = v; }
+
+// ─── Conditional visibility ───────────────────────────────────────────────────
+function toggleConditional(checkboxId, sectionId) {
+  const checked = document.getElementById(checkboxId).checked;
+  document.getElementById(sectionId).classList.toggle('hidden', !checked);
+}
+
+function toggleConditionalSelect(selectId, triggerValue, sectionId) {
+  const v = document.getElementById(selectId).value;
+  document.getElementById(sectionId).classList.toggle('hidden', v !== triggerValue);
+}
+
+// classification section is always visible now (classification is required)
+
+// ─── Sync state ───────────────────────────────────────────────────────────────
+function setSyncState(active) {
+  syncActive = active;
+  const badge = document.getElementById('sync-badge');
+  const dot = document.getElementById('sync-dot');
+  const label = document.getElementById('sync-label');
+  const btnStart = document.getElementById('btn-start');
+  const btnStop = document.getElementById('btn-stop');
+
+  badge.className = 'sync-badge ' + (active ? 'active' : 'stopped');
+  dot.className = 'dot' + (active ? ' pulse' : '');
+  label.textContent = active ? 'Syncing' : 'Stopped';
+  btnStart.classList.toggle('hidden', active);
+  btnStop.classList.toggle('hidden', !active);
+}
+
+// ─── Mini-log ─────────────────────────────────────────────────────────────────
+function renderMiniLog() {
+  const el = document.getElementById('mini-log');
+  if (miniLogEntries.length === 0) {
+    el.innerHTML = '<div class="empty-log">No activity yet. Start sync to begin watching your folder.</div>';
+    return;
+  }
+  el.innerHTML = [...miniLogEntries].reverse().map(e => {
+    const t = new Date(e.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    return `<div class="log-entry ${e.type}"><span class="log-time">${t}</span><span class="log-msg">${escHtml(e.message)}</span></div>`;
+  }).join('');
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ─── Toast ────────────────────────────────────────────────────────────────────
+let toastTimer;
+function showToast(msg, type = 'info') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = `show ${type}`;
+  clearTimeout(toastTimer);
+  // Errors stay longer (8s) so there's time to read them; click to dismiss early
+  const duration = type === 'error' ? 8000 : 3800;
+  toastTimer = setTimeout(() => { el.className = ''; }, duration);
+}
+document.getElementById('toast').addEventListener('click', () => {
+  clearTimeout(toastTimer);
+  document.getElementById('toast').className = '';
+});
+
+// ─── Button handlers ──────────────────────────────────────────────────────────
+document.getElementById('btn-save').addEventListener('click', async () => {
+  const btn = document.getElementById('btn-save');
+  btn.disabled = true;
+  btn.textContent = 'Saving…';
+  try {
+    const result = await window.api.saveConfig(collectForm());
+    if (result.success) {
+      showToast('Settings saved.', 'success');
+    } else {
+      showToast(result.error || 'Could not save settings.', 'error');
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Save Settings';
+  }
+});
+
+document.getElementById('btn-test').addEventListener('click', async () => {
+  const btn = document.getElementById('btn-test');
+  btn.disabled = true;
+  btn.textContent = 'Testing…';
+  try {
+    // Save credentials only — no watcher restart, no validation of unrelated fields
+    await window.api.saveCredentialsOnly({
+      aprimoTenant: g('aprimoTenant'),
+      clientId:     g('clientId'),
+      clientSecret: g('clientSecret')
+    });
+    const result = await window.api.testConnection();
+    if (result.success) {
+      showToast('✓ ' + result.message, 'success');
+    } else {
+      showToast('Connection failed: ' + result.error, 'error');
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Test Connection';
+  }
+});
+
+document.getElementById('btn-open-aprimo').addEventListener('click', () => {
+  window.api.openAprimo();
+});
+
+document.getElementById('btn-browse').addEventListener('click', async () => {
+  const folder = await window.api.browseFolder();
+  if (folder) val('watchFolder', folder);
+});
+
+document.getElementById('btn-start').addEventListener('click', async () => {
+  // Save first, then start
+  const saved = await window.api.saveConfig(collectForm());
+  if (!saved.success) {
+    showToast(saved.error || 'Fix settings before starting.', 'error');
+    return;
+  }
+  window.api.startSync();
+});
+
+document.getElementById('btn-stop').addEventListener('click', () => {
+  window.api.stopSync();
+});
+
+document.getElementById('btn-view-log').addEventListener('click', () => {
+  window.api.openLog();
+});
+
+document.getElementById('btn-reset-history').addEventListener('click', async () => {
+  if (!confirm('Clear the record of uploaded files? Files that already exist in the watch folder will be re-uploaded on the next sync, creating duplicate assets in Aprimo. Continue?')) {
+    return;
+  }
+  const btn = document.getElementById('btn-reset-history');
+  btn.disabled = true;
+  btn.textContent = 'Clearing…';
+  try {
+    const result = await window.api.resetUploadHistory();
+    if (result.success) showToast('Upload history cleared.', 'success');
+    else showToast('Could not clear history: ' + result.error, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Clear Upload History';
+  }
+});
+
+// ─── Classification search ─────────────────────────────────────────────────
+// Search fires on Enter (or * to load all). Supports wildcards: partner* or *enable*
+let classItems = [];
+let classFocusIndex = -1;
+
+function setClassification(id, name) {
+  document.getElementById('classificationId').value = id;
+  document.getElementById('classificationName').value = name;
+  document.getElementById('classSearchInput').value = '';
+  document.getElementById('classSearchHint').textContent = 'Type a name or * for all, then press Enter';
+  const pill = document.getElementById('classSelectedPill');
+  if (id) {
+    pill.className = '';
+    pill.innerHTML = `<span class="class-selected-pill">${escHtml(name)}<button onclick="clearClassification()" title="Remove">×</button></span>`;
+  } else {
+    pill.className = 'hidden';
+    pill.innerHTML = '';
+  }
+  closeDropdown();
+}
+
+function clearClassification() {
+  setClassification('', '');
+  document.getElementById('classSearchInput').focus();
+}
+
+function closeDropdown() {
+  document.getElementById('classDropdown').classList.add('hidden');
+  classFocusIndex = -1;
+}
+
+function renderDropdown(items) {
+  const dd = document.getElementById('classDropdown');
+  if (!items || items.length === 0) {
+    dd.innerHTML = '<div class="class-none">No classifications matched — try a different search or use * for all</div>';
+    dd.classList.remove('hidden');
+    return;
+  }
+  const currentId = document.getElementById('classificationId').value;
+  dd.innerHTML = items.map((item, i) =>
+    `<div class="class-option${item.id === currentId ? ' selected' : ''}" data-id="${escHtml(item.id)}" data-name="${escHtml(item.name)}" data-idx="${i}">${escHtml(item.name)}</div>`
+  ).join('');
+  dd.classList.remove('hidden');
+  classItems = items;
+  classFocusIndex = -1;
+}
+
+async function doClassSearch(query) {
+  const dd = document.getElementById('classDropdown');
+  const hint = document.getElementById('classSearchHint');
+  dd.innerHTML = '<div class="class-none">Searching…</div>';
+  dd.classList.remove('hidden');
+  hint.textContent = 'Searching…';
+  try {
+    // Save credentials only — no watcher restart
+    await window.api.saveCredentialsOnly({
+      aprimoTenant: g('aprimoTenant'),
+      clientId:     g('clientId'),
+      clientSecret: g('clientSecret')
+    });
+    const result = await window.api.fetchClassifications(query);
+    if (result.success) {
+      renderDropdown(result.items);
+      hint.textContent = result.items.length > 0
+        ? `${result.items.length} result${result.items.length !== 1 ? 's' : ''} — use ↑↓ to navigate, Enter to select`
+        : 'No results';
+    } else {
+      dd.innerHTML = `<div class="class-none" style="color:var(--error)">${escHtml(result.error)}</div>`;
+      hint.textContent = 'Error — check credentials';
+    }
+  } catch(e) {
+    dd.innerHTML = `<div class="class-none" style="color:var(--error)">${escHtml(e.message)}</div>`;
+    hint.textContent = '';
+  }
+}
+
+const classInput = document.getElementById('classSearchInput');
+
+// Only search on Enter — not on every keystroke
+classInput.addEventListener('keydown', (e) => {
+  const dd = document.getElementById('classDropdown');
+  const options = dd.querySelectorAll('.class-option');
+  const isDropdownOpen = !dd.classList.contains('hidden') && options.length > 0;
+
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    // If navigating dropdown with arrow keys, select focused item
+    if (isDropdownOpen && classFocusIndex >= 0 && classItems[classFocusIndex]) {
+      const item = classItems[classFocusIndex];
+      setClassification(item.id, item.name);
+    } else {
+      // Otherwise trigger a new search
+      const q = classInput.value.trim();
+      if (q.length > 0) doClassSearch(q);
+    }
+  } else if (e.key === 'ArrowDown' && isDropdownOpen) {
+    e.preventDefault();
+    classFocusIndex = Math.min(classFocusIndex + 1, options.length - 1);
+    options.forEach((o, i) => o.classList.toggle('focused', i === classFocusIndex));
+    options[classFocusIndex]?.scrollIntoView({ block: 'nearest' });
+  } else if (e.key === 'ArrowUp' && isDropdownOpen) {
+    e.preventDefault();
+    classFocusIndex = Math.max(classFocusIndex - 1, 0);
+    options.forEach((o, i) => o.classList.toggle('focused', i === classFocusIndex));
+    options[classFocusIndex]?.scrollIntoView({ block: 'nearest' });
+  } else if (e.key === 'Escape') {
+    closeDropdown();
+  }
+});
+
+// Clear hint text when user starts typing a new query
+classInput.addEventListener('input', () => {
+  const hint = document.getElementById('classSearchHint');
+  if (classInput.value.trim().length === 0) {
+    closeDropdown();
+    hint.textContent = 'Type a name or * for all, then press Enter';
+  } else {
+    hint.textContent = 'Press Enter to search';
+  }
+});
+
+document.getElementById('classDropdown').addEventListener('mousedown', (e) => {
+  const opt = e.target.closest('.class-option');
+  if (!opt) return;
+  e.preventDefault();
+  setClassification(opt.dataset.id, opt.dataset.name);
+});
+
+document.addEventListener('click', (e) => {
+  if (!document.getElementById('class-search-wrap').contains(e.target)) {
+    closeDropdown();
+  }
+});
+
+// ─── Source picker ────────────────────────────────────────────────────────────
+const SOURCE_TIPS = {
+  dropbox: 'Watch the local folder where the Dropbox desktop app syncs your files (usually <b>~/Dropbox/</b> on Mac, <b>C:\\Users\\&lt;you&gt;\\Dropbox\\</b> on Windows).',
+  box: 'Watch the local folder where Box Drive syncs your files (usually <b>~/Box/</b>).',
+  googledrive: 'Watch the local folder where Google Drive for Desktop syncs your files. Google Docs, Sheets, and Slides shortcuts (.gdoc/.gsheet/.gslides) are cloud-only and will be skipped automatically.',
+  sharepoint: 'Watch a SharePoint document library that\'s been synced locally via the OneDrive client. The synced folder is typically named <b>&lt;Org&gt; - &lt;Site&gt; - &lt;Library&gt;</b>.',
+};
+
+function updateSourceTip(source) {
+  const tip = document.getElementById('source-tip');
+  const text = SOURCE_TIPS[source];
+  if (text) {
+    tip.innerHTML = text;
+    tip.classList.remove('hidden');
+  } else {
+    tip.classList.add('hidden');
+  }
+}
+
+document.querySelectorAll('input[name="source"]').forEach(radio => {
+  radio.addEventListener('change', () => updateSourceTip(radio.value));
+});
+
+// ─── Aprimo sign-in ──────────────────────────────────────────────────────────
+function updateAprimoSignInUI(signedIn, userName, userEmail) {
+  const badge = document.getElementById('aprimo-status-badge');
+  const label = document.getElementById('aprimo-status-label');
+  const userLabel = document.getElementById('aprimo-user-label');
+  const signInBtn = document.getElementById('btn-aprimo-signin');
+  const signOutBtn = document.getElementById('btn-aprimo-signout');
+  if (signedIn) {
+    badge.className = 'sync-badge active';
+    label.textContent = 'Signed in';
+    userLabel.textContent = userName ? `Signed in as ${userName}${userEmail ? ` (${userEmail})` : ''}` : '';
+    signInBtn.classList.add('hidden');
+    signOutBtn.classList.remove('hidden');
+  } else {
+    badge.className = 'sync-badge stopped';
+    label.textContent = 'Not signed in';
+    userLabel.textContent = '';
+    signInBtn.classList.remove('hidden');
+    signOutBtn.classList.add('hidden');
+  }
+}
+
+document.getElementById('btn-aprimo-signin').addEventListener('click', async () => {
+  const tenant       = g('aprimoTenant').trim();
+  const clientId     = g('clientId').trim();
+  const clientSecret = g('clientSecret').trim();
+  if (!tenant)       { showToast('Enter your Aprimo tenant name first.', 'error'); return; }
+  if (!clientId)     { showToast('Enter the Aprimo OAuth Client ID first.', 'error'); return; }
+  if (!clientSecret) { showToast('Enter the Aprimo OAuth Client Secret first.', 'error'); return; }
+
+  const btn = document.getElementById('btn-aprimo-signin');
+  btn.disabled = true;
+  btn.textContent = 'Opening sign-in…';
+  try {
+    // Persist creds so the OAuth flow can read them
+    await window.api.saveCredentialsOnly({ aprimoTenant: tenant, clientId, clientSecret });
+    const result = await window.api.aprimoSignIn();
+    if (result.success) {
+      updateAprimoSignInUI(true, result.userName, result.userEmail);
+      showToast(`Signed in${result.userName ? ` as ${result.userName}` : ''}`, 'success');
+    } else {
+      showToast('Sign-in failed: ' + result.error, 'error');
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Sign in with Aprimo';
+  }
+});
+
+document.getElementById('btn-aprimo-signout').addEventListener('click', async () => {
+  if (!confirm('Sign out of Aprimo? Sync will stop until you sign in again.')) return;
+  await window.api.aprimoSignOut();
+  updateAprimoSignInUI(false, '', '');
+  showToast('Signed out of Aprimo.', 'info');
+});
+
+// ─── Boot ─────────────────────────────────────────────────────────────────────
+init();
+</script>
+</body>
+</html>

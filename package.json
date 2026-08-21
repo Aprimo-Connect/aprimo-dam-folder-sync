@@ -1,0 +1,73 @@
+{
+  "name": "aprimo-dam-folder-sync",
+  "version": "1.0.0",
+  "description": "Sync files from Dropbox, Box, Google Drive, or SharePoint local folders to Aprimo DAM automatically",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:mac": "electron-builder --mac",
+    "build:win": "electron-builder --win",
+    "build:linux": "electron-builder --linux",
+    "build:all": "electron-builder --mac --win --linux"
+  },
+  "keywords": [
+    "aprimo",
+    "dropbox",
+    "box",
+    "google-drive",
+    "sharepoint",
+    "dam",
+    "sync",
+    "connector"
+  ],
+  "author": "Aprimo-Connect",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Aprimo-Connect/aprimo-dam-folder-sync.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Aprimo-Connect/aprimo-dam-folder-sync/issues"
+  },
+  "homepage": "https://github.com/Aprimo-Connect/aprimo-dam-folder-sync#readme",
+  "devDependencies": {
+    "electron": "^34.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "dependencies": {
+    "aprimo-js": "^2.2.0",
+    "chokidar": "^4.0.3",
+    "form-data": "^4.0.1",
+    "node-fetch": "^2.7.0"
+  },
+  "build": {
+    "appId": "com.aprimo.dam-folder-sync",
+    "productName": "Aprimo DAM Folder Sync",
+    "icon": "assets/icon",
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        "dmg",
+        "zip"
+      ]
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ]
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "node_modules/**/*",
+      "package.json"
+    ]
+  }
+}

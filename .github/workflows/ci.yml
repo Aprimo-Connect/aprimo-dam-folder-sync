@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    name: Verify
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Syntax-check all main-process JS
+        run: |
+          for f in src/main/*.js; do
+            echo "Checking $f"
+            node --check "$f"
+          done
+
+      - name: Verify IPC channels balance between main and preload
+        run: |
+          node -e "
+          const fs = require('fs');
+          const main = fs.readFileSync('src/main/main.js', 'utf8');
+          const preload = fs.readFileSync('src/main/preload.js', 'utf8');
+          const mainHandles = [...main.matchAll(/ipcMain\.handle\('([^']+)'/g)].map(m => m[1]);
+          const preloadInvokes = [...preload.matchAll(/ipcRenderer\.invoke\('([^']+)'/g)].map(m => m[1]);
+          const unmatched = preloadInvokes.filter(c => !mainHandles.includes(c));
+          if (unmatched.length) {
+            console.error('❌ Preload invokes IPC channels not registered in main:', unmatched);
+            process.exit(1);
+          }
+          console.log('✓', mainHandles.length, 'main handlers /', preloadInvokes.length, 'preload invokes matched');
+          "

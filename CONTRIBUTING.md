@@ -6,7 +6,7 @@ Thanks for your interest in improving the connector. This document explains how 
 
 You need:
 
-- **Node.js 20 or newer** — [download](https://nodejs.org/) or install via a version manager
+- **Node.js 22 or newer** — [download](https://nodejs.org/) or install via a version manager
 - **npm** (bundled with Node)
 - Git
 

@@ -22,6 +22,9 @@
   ],
   "author": "Aprimo-Connect",
   "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/Aprimo-Connect/aprimo-dam-folder-sync.git"

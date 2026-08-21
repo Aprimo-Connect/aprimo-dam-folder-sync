@@ -24,9 +24,6 @@ jobs:
           - os: windows-latest
             build_cmd: build:win
             artifact_glob: 'dist/*.{exe,msi}'
-          - os: ubuntu-latest
-            build_cmd: build:linux
-            artifact_glob: 'dist/*.{AppImage,deb}'
 
     runs-on: ${{ matrix.os }}
     name: Build (${{ matrix.os }})
@@ -59,14 +56,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload installer to release
-        uses: softprops/action-gh-release@v2
-        with:
-          # The tag that triggered this workflow becomes the release name
-          files: ${{ matrix.artifact_glob }}
-          # Draft mode: uncomment the next line if you want to review before
-          # the release goes live to the public
-          # draft: true
-          # Auto-generate release notes from PRs merged since the last tag
-          generate_release_notes: true
+        shell: bash
+        run: |
+          gh release create "$GITHUB_REF_NAME" --generate-notes || true
+          gh release upload "$GITHUB_REF_NAME" ${{ matrix.artifact_glob }} --clobber
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

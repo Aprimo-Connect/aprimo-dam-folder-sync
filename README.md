@@ -4,7 +4,7 @@ A lightweight desktop app that watches a local folder — from **Dropbox**, **Bo
 
 [![Latest Release](https://img.shields.io/github/v/release/Aprimo-Connect/aprimo-dam-folder-sync?label=latest%20release)](https://github.com/Aprimo-Connect/aprimo-dam-folder-sync/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Aprimo-Connect/aprimo-dam-folder-sync/total)](https://github.com/Aprimo-Connect/aprimo-dam-folder-sync/releases)
-![Platform: macOS / Windows / Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)
+![Platform: macOS / Windows](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
 <!--
@@ -12,7 +12,7 @@ A lightweight desktop app that watches a local folder — from **Dropbox**, **Bo
     - Assets in `assets/` are placeholder icons — swap in your own art anytime
     - Update the version + entries in `CHANGELOG.md` before each release
     - When ready to publish: `git tag v1.0.0 && git push --tags`
-      — this triggers the release workflow which builds installers for all 3 OSes
+      — this triggers the release workflow which builds installers for macOS and Windows
 -->
 
 ---
@@ -25,7 +25,6 @@ Grab the installer for your operating system from the [latest release](https://g
 |---|---|
 | Windows 10 / 11 | `Aprimo-DAM-Folder-Sync-Setup-x.y.z.exe` |
 | macOS (Apple Silicon or Intel) | `Aprimo-DAM-Folder-Sync-x.y.z.dmg` |
-| Linux | `Aprimo-DAM-Folder-Sync-x.y.z.AppImage` |
 
 Run the installer once and the app becomes available like any other desktop program. See [Setup](#setup) below for what to configure on first launch.
 

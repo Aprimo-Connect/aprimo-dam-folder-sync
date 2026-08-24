@@ -23,17 +23,17 @@ jobs:
             artifact_glob: 'dist/*.{dmg,zip}'
           - os: windows-latest
             build_cmd: build:win
-            artifact_glob: 'dist/*.{exe,msi}'
+            artifact_glob: 'dist/*.exe'
 
     runs-on: ${{ matrix.os }}
     name: Build (${{ matrix.os }})
 
     steps:
       - name: Check out code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: '22'
           cache: 'npm'
@@ -49,11 +49,11 @@ jobs:
           fi
 
       - name: Build installer
-        run: npm run ${{ matrix.build_cmd }}
-        env:
-          # electron-builder respects this; set to 'false' to skip publishing
-          # from the CLI (we upload via a separate step below for full control)
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # `--publish never` stops electron-builder from uploading to the GitHub
+        # Release itself. We publish via the explicit `gh release upload` step
+        # below, which uses --clobber so re-running a tag overwrites assets
+        # instead of failing with "already_exists".
+        run: npm run ${{ matrix.build_cmd }} -- --publish never
 
       - name: Upload installer to release
         shell: bash
